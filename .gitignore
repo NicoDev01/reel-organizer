@@ -1,0 +1,24 @@
+# Laufzeit, Medien & Builds
+.venv/
+__pycache__/
+*.pyc
+medien/
+import/
+*.zip
+*.apk
+android/.gradle/
+android/**/build/
+
+# Secrets & lokale Konfiguration
+.env
+android/supabase.properties
+android/local.properties
+
+# Persönliche Daten, Notizen & Logs (bleiben lokal erhalten)
+wissen/
+daten/
+ENTSCHEIDUNGEN.md
+profil.md
+
+
+

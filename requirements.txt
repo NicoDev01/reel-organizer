@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+pyyaml
+python-dotenv
+supabase
+yt-dlp
+faster-whisper
+rapidocr
+pillow
+imagehash
+numpy

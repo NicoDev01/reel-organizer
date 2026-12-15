@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reel-Review</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<style>
+:root {
+  --bg: #0b0c0f; --panel: #14161b; --panel2: #1b1e25; --line: #2a2e38; --text: #e8eaf0; --muted: #9aa1b2;
+  --A: #22c55e; --B: #f59e0b; --C: #ef4444; --accent: #6d8cff; --rec: #ff3b4e;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: var(--accent); }
+
+#top { position: fixed; top: 0; left: 0; right: 0; height: 44px; z-index: 20; display: flex; align-items: center; gap: 12px;
+  padding: 0 14px; background: rgba(11,12,15,.85); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+#top .count { font-weight: 600; }
+#top .bar { flex: 1; height: 4px; background: var(--line); border-radius: 4px; overflow: hidden; }
+#top .bar i { display: block; height: 100%; background: var(--A); width: 0; transition: width .3s; }
+#top select, #top label { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; color: var(--text); }
+#top label { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+#helpBtn { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
+
+#feed { position: absolute; top: 44px; bottom: 0; left: 0; right: 0; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; }
+#feed::-webkit-scrollbar { display: none; }
+.slide { height: calc(100vh - 44px); scroll-snap-align: start; scroll-snap-stop: always; display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(420px, 42%); border-bottom: 1px solid var(--line); }
+
+/* Medium links */
+.media { position: relative; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.media video { height: 100%; width: 100%; object-fit: contain; background: #000; cursor: pointer; }
+.media .ctl { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 14px; display: flex; gap: 10px; align-items: center;
+  background: linear-gradient(transparent, rgba(0,0,0,.7)); }
+.media .ctl button { background: rgba(255,255,255,.12); border: 0; border-radius: 8px; padding: 4px 10px; min-width: 44px; }
+.media .prog { flex: 1; height: 6px; background: rgba(255,255,255,.2); border-radius: 6px; cursor: pointer; position: relative; }
+.media .prog i { position: absolute; left: 0; top: 0; bottom: 0; background: #fff; border-radius: 6px; width: 0; }
+.media .bigplay { position: absolute; font-size: 64px; opacity: 0; pointer-events: none; transition: opacity .2s; text-shadow: 0 2px 12px #000; }
+.media.paused .bigplay { opacity: .85; }
+.gallery { display: flex; height: 100%; width: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.gallery::-webkit-scrollbar { display: none; }
+.gallery img { flex: 0 0 100%; height: 100%; object-fit: contain; scroll-snap-align: center; cursor: zoom-in; }
+.gnav { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,.15); border: 0; border-radius: 50%;
+  width: 40px; height: 40px; font-size: 20px; }
+.gnav.l { left: 10px; } .gnav.r { right: 10px; }
+.gcount { position: absolute; top: 10px; right: 12px; background: rgba(0,0,0,.6); padding: 2px 10px; border-radius: 10px; font-size: 13px; }
+.nomedia { color: var(--muted); padding: 30px; text-align: center; max-width: 520px; }
+.srcbadge { position: absolute; top: 10px; left: 12px; background: rgba(0,0,0,.6); padding: 2px 10px; border-radius: 10px; font-size: 13px; }
+
+/* Bewertung rechts */
+.info { background: var(--panel); display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
+.scroll { flex: 1; overflow-y: auto; padding: 18px 20px 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; font-size: 12px; color: var(--muted); }
+.wert { font-weight: 800; color: #000; border: 0; }
+.wert.A { background: var(--A); } .wert.B { background: var(--B); } .wert.C { background: var(--C); } .wert.\? { background: var(--muted); }
+h2 { font-size: 20px; line-height: 1.3; margin: 2px 0 10px; }
+.fazit { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
+.metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+.metric { background: var(--panel2); border-radius: 10px; padding: 6px 8px; }
+.metric b { display: block; font-size: 11px; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: .03em; }
+.metric span { font-size: 13px; }
+.kurz { color: var(--muted); margin-bottom: 12px; }
+.md { font-size: 14px; }
+.md h1 { display: none; } .md h2 { font-size: 15px; margin: 16px 0 6px; } .md img { max-width: 100%; border-radius: 8px; }
+.md ul { padding-left: 18px; } .md p, .md li { margin: 4px 0; }
+.md table { border-collapse: collapse; font-size: 13px; } .md td, .md th { border: 1px solid var(--line); padding: 3px 6px; }
+.md code, .md pre { background: var(--panel2); border-radius: 6px; } .md pre { padding: 8px; overflow-x: auto; white-space: pre-wrap; }
+.links a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+details { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+summary { cursor: pointer; color: var(--muted); }
+
+/* Eingabe unten */
+.act { border-top: 1px solid var(--line); padding: 12px 16px 14px; background: var(--panel); }
+.act textarea { width: 100%; height: 78px; resize: vertical; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 10px; padding: 8px 10px; font: inherit; }
+.row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.mic { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; display: flex; gap: 8px; align-items: center; }
+.mic.rec { background: var(--rec); border-color: var(--rec); color: #fff; animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(255,59,78,.25); } }
+.status { color: var(--muted); font-size: 13px; flex: 1; min-width: 80px; }
+.dec { border-radius: 10px; padding: 8px 14px; border: 1px solid var(--line); background: var(--panel2); font-weight: 600; }
+.dec.keep.on { background: var(--A); color: #000; border-color: var(--A); }
+.dec.later.on { background: var(--B); color: #000; border-color: var(--B); }
+.dec.drop.on { background: var(--C); color: #fff; border-color: var(--C); }
+.wbtn { width: 34px; padding: 6px 0; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); font-weight: 700; }
+.wbtn.on.A { background: var(--A); color: #000; } .wbtn.on.B { background: var(--B); color: #000; } .wbtn.on.C { background: var(--C); color: #fff; }
+kbd { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+
+#lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.95); z-index: 50; display: none; overflow: auto; cursor: zoom-out; }
+#lightbox img { display: block; margin: 0 auto; max-width: 100%; }
+#help { position: fixed; right: 14px; top: 54px; z-index: 30; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px 16px; display: none; font-size: 13px; }
+#help td { padding: 2px 10px 2px 0; }
+#toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--line);
+  padding: 8px 16px; border-radius: 10px; z-index: 40; display: none; }
+
+@media (max-width: 900px) {
+  .slide { grid-template-columns: 1fr; grid-template-rows: 55% 45%; }
+  .info { border-left: 0; }
+}
+</style>
+</head>
+<body>
+<div id="top">
+  <span class="count" id="count">…</span>
+  <div class="bar"><i id="barFill"></i></div>
+  <select id="filter" title="Filter">
+    <option value="offen">Unbearbeitet</option>
+    <option value="alle">Alle</option>
+    <option value="A">Nur A</option>
+    <option value="B">Nur B</option>
+    <option value="C">Nur C</option>
+    <option value="Reel">Nur Reels</option>
+    <option value="Screenshot">Nur Screenshots</option>
+    <option value="erledigt">Schon bearbeitet</option>
+  </select>
+  <label><input type="checkbox" id="autoNext" checked> nach Entscheidung weiter</label>
+  <button id="helpBtn">Tasten ?</button>
+</div>
+<div id="help"><table>
+  <tr><td><b>↓ / J</b></td><td>nächster Fund</td></tr>
+  <tr><td><b>↑ / K</b></td><td>vorheriger Fund</td></tr>
+  <tr><td><b>Leertaste</b></td><td>Video Play/Pause</td></tr>
+  <tr><td><b>← / →</b></td><td>Video ±5 s · Bilder blättern</td></tr>
+  <tr><td><b>M</b></td><td>Ton an/aus</td></tr>
+  <tr><td><b>G</b></td><td>Tempo 1× / 1,5× / 2×</td></tr>
+  <tr><td><b>R</b></td><td>Sprachnotiz starten/stoppen (pausiert Video)</td></tr>
+  <tr><td><b>N</b></td><td>ins Textfeld · <b>Esc</b> raus</td></tr>
+  <tr><td><b>B</b> / <b>S</b> / <b>V</b></td><td>Behalten / Später / Verwerfen</td></tr>
+  <tr><td><b>1 / 2 / 3</b></td><td>Wert auf A / B / C ändern</td></tr>
+</table></div>
+<div id="feed"></div>
+<div id="lightbox"><img alt=""></div>
+<div id="toast"></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ICON = { ja: "✅", eingeschraenkt: "⚠️", teilweise: "⚠️", nein: "❌", ueberholt: "❌", unklar: "❓", hoch: "▲", mittel: "■", gering: "▼" };
+const DEC = { behalten: "Behalten", spaeter: "Später", verwerfen: "Verwerfen" };
+
+let ITEMS = [], REVIEW = {}, LIST = [], current = 0;
+let soundOn = false, speed = 1;
+let recorder = null, recStream = null, recChunks = [], recTimer = null, recItem = null;
+
+function lsGet(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+
+function toast(msg, ms = 1600) {
+  const t = $("#toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", ms);
+}
+
+async function load() {
+  const r = await fetch("/api/items"); const d = await r.json();
+  ITEMS = d.items; REVIEW = d.review || {};
+  $("#filter").value = lsGet("filter", "offen");
+  $("#autoNext").checked = lsGet("autoNext", "1") === "1";
+  build();
+}
+
+function matches(it) {
+  const f = $("#filter").value, rv = REVIEW[it.id] || {};
+  if (f === "offen") return !rv.entscheidung;
+  if (f === "erledigt") return !!rv.entscheidung;
+  if (f === "alle") return true;
+  if (["A", "B", "C"].includes(f)) return (rv.wert_neu || it.wert) === f;
+  return it.quelle_typ === f;
+}
+
+function build() {
+  LIST = ITEMS.filter(matches);
+  const feed = $("#feed"); feed.innerHTML = "";
+  if (!LIST.length) { feed.innerHTML = `<div class="slide"><div class="media"><div class="nomedia">Nichts mehr offen in diesem Filter. 🎉</div></div><div class="info"></div></div>`; }
+  LIST.forEach((it, i) => feed.appendChild(slide(it, i)));
+  observe(); updateCount(); current = 0; activate(0);
+}
+
+function metric(label, v) {
+  return `<div class="metric"><b>${label}</b><span>${ICON[v] || ""} ${esc(v || "–")}</span></div>`;
+}
+
+function slide(it, i) {
+  const rv = REVIEW[it.id] || {};
+  const el = document.createElement("section");
+  el.className = "slide"; el.dataset.i = i;
+  let media;
+  if (it.video) {
+    media = `<div class="media paused" data-kind="video">
+      <video playsinline preload="none" data-src="${esc(it.video)}" loop></video>
+      <div class="bigplay">▶</div>
+      <div class="ctl"><button class="b-play">▶</button><div class="prog"><i></i></div>
+        <button class="b-mute">🔇</button><button class="b-speed">1×</button>
+        ${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener" style="font-size:13px">Instagram ↗</a>` : ""}</div>
+      ${it.bilder.length ? `<span class="srcbadge">+ ${it.bilder.length} Screenshots in der Notiz</span>` : ""}
+    </div>`;
+  } else if (it.bilder.length) {
+    media = `<div class="media" data-kind="gallery">
+      <div class="gallery">${it.bilder.map(b => `<img loading="lazy" src="${esc(b)}" alt="">`).join("")}</div>
+      ${it.bilder.length > 1 ? `<button class="gnav l">‹</button><button class="gnav r">›</button><span class="gcount">1 / ${it.bilder.length}</span>` : ""}
+      <span class="srcbadge">${esc(it.quelle_typ)}</span></div>`;
+  } else {
+    media = `<div class="media"><div class="nomedia">Kein Video/Bild vorhanden (Bild-Post).<br><br>
+      ${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">Auf Instagram öffnen ↗</a>` : ""}</div></div>`;
+  }
+  const wertAkt = rv.wert_neu || it.wert;
+  const verkauf = (it.verkauf || []).filter(v => v && v !== "keiner").join(", ") || "–";
+  const links = [...new Set([...(it.links || []), ...(it.repos || []).map(r => "https://github.com/" + r)])];
+  const hype = it.hype_check ? marked.parse(it.hype_check) : (it.fuer_nico ? marked.parse(it.fuer_nico) : "");
+  el.innerHTML = `${media}
+    <div class="info">
+      <div class="scroll">
+        <div class="chips">
+          <span class="chip wert ${esc(wertAkt)}">${esc(wertAkt)}</span>
+          <span class="chip">${esc(it.thema)}</span><span class="chip">${esc(it.quelle_typ)}</span>
+          ${it.creator ? `<span class="chip">${esc(it.creator)}</span>` : ""}
+          ${it.gespeichert ? `<span class="chip">${esc(it.gespeichert)}</span>` : ""}
+          ${(it.collection || []).map(c => `<span class="chip">📁 ${esc(c)}</span>`).join("")}
+          <span class="chip">${i + 1} / ${LIST.length}</span>
+        </div>
+        <h2>${esc(it.titel)}</h2>
+        <p class="fazit">${esc(it.fazit)}</p>
+        <div class="metrics">${metric("Nutzen", it.nutzen)}${metric("So machbar", it.machbar)}${metric("Aktuell", it.aktuell)}
+          <div class="metric"><b>Verkauf</b><span>${esc(verkauf)}</span></div></div>
+        ${it.kurz ? `<div class="kurz">${esc(it.kurz)}</div>` : ""}
+        <div class="md">${hype}</div>
+        ${links.length ? `<div class="links"><b style="font-size:13px;color:var(--muted)">Links</b>${links.map(l => `<a href="${esc(l)}" target="_blank" rel="noopener">${esc(l)}</a>`).join("")}</div>` : ""}
+        <details><summary>Ganze Notiz anzeigen</summary><div class="md full"></div></details>
+      </div>
+      <div class="act">
+        <textarea placeholder="Warum hast du das gespeichert? Was war dir wichtig? (N zum Schreiben, R zum Sprechen)">${esc(rv.kommentar || "")}</textarea>
+        <div class="row">
+          <button class="mic">🎙 <span>Sprechen</span><kbd>R</kbd></button>
+          <span class="status">${rv.entscheidung ? "gespeichert: " + DEC[rv.entscheidung] : ""}</span>
+        </div>
+        <div class="row">
+          <button class="dec keep ${rv.entscheidung === "behalten" ? "on" : ""}" data-d="behalten">Behalten<kbd>B</kbd></button>
+          <button class="dec later ${rv.entscheidung === "spaeter" ? "on" : ""}" data-d="spaeter">Später<kbd>S</kbd></button>
+          <button class="dec drop ${rv.entscheidung === "verwerfen" ? "on" : ""}" data-d="verwerfen">Verwerfen<kbd>V</kbd></button>
+          <span style="flex:1"></span>
+          ${["A", "B", "C"].map(w => `<button class="wbtn ${w} ${rv.wert_neu === w ? "on" : ""}" data-w="${w}" title="Wert ändern">${w}</button>`).join("")}
+        </div>
+      </div>
+    </div>`;
+  wire(el, it);
+  return el;
+}
+
+function wire(el, it) {
+  const media = $(".media", el), v = $("video", el);
+  if (v) {
+    const toggle = () => { if (v.paused) playVideo(v); else v.pause(); };
+    v.addEventListener("click", toggle);
+    $(".b-play", el).onclick = toggle;
+    v.addEventListener("play", () => { media.classList.remove("paused"); $(".b-play", el).textContent = "❚❚"; });
+    v.addEventListener("pause", () => { media.classList.add("paused"); $(".b-play", el).textContent = "▶"; });
+    v.addEventListener("timeupdate", () => { if (v.duration) $(".prog i", el).style.width = (100 * v.currentTime / v.duration) + "%"; });
+    $(".prog", el).onclick = e => { const r = e.currentTarget.getBoundingClientRect(); if (v.duration) v.currentTime = v.duration * (e.clientX - r.left) / r.width; };
+    $(".b-mute", el).onclick = () => setSound(!soundOn);
+    $(".b-speed", el).onclick = cycleSpeed;
+  }
+  const gal = $(".gallery", el);
+  if (gal) {
+    const upd = () => { const c = $(".gcount", el); if (c) c.textContent = `${Math.round(gal.scrollLeft / gal.clientWidth) + 1} / ${gal.children.length}`; };
+    gal.addEventListener("scroll", upd, { passive: true });
+    $(".gnav.l", el) && ($(".gnav.l", el).onclick = () => gal.scrollBy({ left: -gal.clientWidth, behavior: "smooth" }));
+    $(".gnav.r", el) && ($(".gnav.r", el).onclick = () => gal.scrollBy({ left: gal.clientWidth, behavior: "smooth" }));
+    gal.querySelectorAll("img").forEach(img => img.onclick = () => { $("#lightbox img").src = img.src; $("#lightbox").style.display = "block"; });
+  }
+  const full = $("details", el);
+  full.addEventListener("toggle", () => { const box = $(".full", el); if (full.open && !box.innerHTML) box.innerHTML = marked.parse(it.body); });
+  const ta = $("textarea", el);
+  let t; ta.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => save(it.id, { kommentar: ta.value }, el, false), 600); });
+  $(".mic", el).onclick = () => toggleRec();
+  el.querySelectorAll(".dec").forEach(b => b.onclick = () => decide(b.dataset.d));
+  el.querySelectorAll(".wbtn").forEach(b => b.onclick = () => setWert(b.dataset.w));
+}
+
+async function save(id, data, el, announce = true) {
+  REVIEW[id] = { ...(REVIEW[id] || {}), ...data };
+  const st = el && $(".status", el);
+  try {
+    await fetch(`/api/review/${encodeURIComponent(id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+    if (st) st.textContent = "gespeichert" + (REVIEW[id].entscheidung ? ": " + DEC[REVIEW[id].entscheidung] : "");
+    if (announce) toast("Gespeichert");
+  } catch (e) { if (st) st.textContent = "⚠️ Speichern fehlgeschlagen"; }
+  updateCount();
+}
+
+function slideEl(i = current) { return $(`.slide[data-i="${i}"]`); }
+function curItem() { return LIST[current]; }
+
+async function decide(d) {
+  const el = slideEl(), it = curItem(); if (!it) return;
+  const ta = $("textarea", el);
+  await save(it.id, { entscheidung: d, kommentar: ta.value }, el, false);
+  el.querySelectorAll(".dec").forEach(b => b.classList.toggle("on", b.dataset.d === d));
+  toast(DEC[d]);
+  if ($("#autoNext").checked) setTimeout(() => go(current + 1), 250);
+}
+
+function setWert(w) {
+  const el = slideEl(), it = curItem(); if (!it) return;
+  const neu = (REVIEW[it.id] || {}).wert_neu === w ? null : w;
+  save(it.id, { wert_neu: neu }, el, false);
+  el.querySelectorAll(".wbtn").forEach(b => b.classList.toggle("on", b.dataset.w === neu));
+  const chip = $(".chip.wert", el); const shown = neu || it.wert; chip.className = "chip wert " + shown; chip.textContent = shown;
+  toast(neu ? "Wert → " + neu : "Wert zurückgesetzt");
+}
+
+function updateCount() {
+  const done = ITEMS.filter(i => (REVIEW[i.id] || {}).entscheidung).length;
+  $("#count").textContent = `${done} / ${ITEMS.length} bearbeitet`;
+  $("#barFill").style.width = (100 * done / ITEMS.length) + "%";
+}
+
+/* ---------- Video ---------- */
+function attach(i, preload) {
+  const v = slideEl(i) && $("video", slideEl(i)); if (!v) return;
+  if (!v.src) { v.src = v.dataset.src; }
+  v.preload = preload ? "auto" : "metadata";
+}
+function detach(i) {
+  const v = slideEl(i) && $("video", slideEl(i)); if (!v || !v.src) return;
+  v.pause(); v.removeAttribute("src"); v.load();
+}
+function playVideo(v) {
+  v.muted = !soundOn; v.playbackRate = speed;
+  v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+}
+function activate(i) {
+  current = i;
+  document.querySelectorAll(".slide").forEach(s => {
+    const j = +s.dataset.i;
+    if (Math.abs(j - i) > 2) detach(j);
+    const v = $("video", s); if (v && j !== i) v.pause();
+  });
+  attach(i, true); attach(i + 1, true); attach(i - 1, false);
+  const v = slideEl(i) && $("video", slideEl(i));
+  if (v && !recorder) playVideo(v);
+}
+function observe() {
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting && e.intersectionRatio > 0.6) activate(+e.target.dataset.i);
+  }), { root: $("#feed"), threshold: [0.6] });
+  document.querySelectorAll(".slide").forEach(s => io.observe(s));
+}
+function go(i) {
+  if (i < 0 || i >= LIST.length) { if (i >= LIST.length) toast("Ende erreicht 🎉"); return; }
+  slideEl(i).scrollIntoView({ behavior: "smooth" });
+}
+function setSound(on) {
+  soundOn = on;
+  document.querySelectorAll("video").forEach(v => v.muted = !on);
+  document.querySelectorAll(".b-mute").forEach(b => b.textContent = on ? "🔊" : "🔇");
+}
+function cycleSpeed() {
+  speed = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1;
+  document.querySelectorAll("video").forEach(v => v.playbackRate = speed);
+  document.querySelectorAll(".b-speed").forEach(b => b.textContent = speed + "×");
+  toast("Tempo " + speed + "×");
+}
+
+/* ---------- Sprachnotiz ---------- */
+async function toggleRec() {
+  if (recorder) { recorder.stop(); return; }
+  const el = slideEl(), it = curItem(); if (!it) return;
+  const v = $("video", el); if (v) v.pause();
+  try {
+    if (!recStream) recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) { toast("Kein Mikrofonzugriff: " + e.message, 3000); return; }
+  recChunks = []; recItem = { it, el };
+  recorder = new MediaRecorder(recStream);
+  recorder.ondataavailable = e => e.data.size && recChunks.push(e.data);
+  recorder.onstop = transcribe;
+  recorder.start();
+  const mic = $(".mic", el), started = Date.now();
+  mic.classList.add("rec");
+  recTimer = setInterval(() => $("span", mic).textContent = "Stopp " + Math.round((Date.now() - started) / 1000) + " s", 250);
+}
+async function transcribe() {
+  const { it, el } = recItem; recorder = null; clearInterval(recTimer);
+  const mic = $(".mic", el); mic.classList.remove("rec"); $("span", mic).textContent = "Sprechen";
+  const st = $(".status", el); st.textContent = "transkribiere …";
+  try {
+    const r = await fetch("/api/transcribe", { method: "POST", body: new Blob(recChunks, { type: recChunks[0]?.type || "audio/webm" }) });
+    if (!r.ok) throw new Error(await r.text());
+    const { text, sekunden } = await r.json();
+    const ta = $("textarea", el);
+    if (text) { ta.value = (ta.value.trim() ? ta.value.trim() + " " : "") + text; await save(it.id, { kommentar: ta.value }, el, false); }
+    st.textContent = text ? `transkribiert (${sekunden} s) und gespeichert` : "nichts verstanden";
+  } catch (e) { st.textContent = "⚠️ " + String(e.message).slice(0, 120); }
+}
+
+/* ---------- Tastatur ---------- */
+document.addEventListener("keydown", e => {
+  const typing = e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT";
+  if (typing) { if (e.key === "Escape") e.target.blur(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if ($("#lightbox").style.display === "block") { if (e.key === "Escape") $("#lightbox").style.display = "none"; return; }
+  const el = slideEl(), v = el && $("video", el), gal = el && $(".gallery", el);
+  const k = e.key.toLowerCase();
+  const map = {
+    arrowdown: () => go(current + 1), j: () => go(current + 1), pagedown: () => go(current + 1),
+    arrowup: () => go(current - 1), k: () => go(current - 1), pageup: () => go(current - 1),
+    " ": () => v && (v.paused ? playVideo(v) : v.pause()),
+    arrowright: () => v ? (v.currentTime += 5) : gal && gal.scrollBy({ left: gal.clientWidth, behavior: "smooth" }),
+    arrowleft: () => v ? (v.currentTime -= 5) : gal && gal.scrollBy({ left: -gal.clientWidth, behavior: "smooth" }),
+    m: () => setSound(!soundOn), g: cycleSpeed, r: toggleRec,
+    n: () => $("textarea", el)?.focus(),
+    b: () => decide("behalten"), s: () => decide("spaeter"), v: () => decide("verwerfen"),
+    1: () => setWert("A"), 2: () => setWert("B"), 3: () => setWert("C"),
+    "?": () => $("#help").style.display = $("#help").style.display === "block" ? "none" : "block",
+  };
+  if (map[k]) { e.preventDefault(); map[k](); }
+});
+$("#filter").onchange = () => { lsSet("filter", $("#filter").value); build(); };
+$("#autoNext").onchange = () => lsSet("autoNext", $("#autoNext").checked ? "1" : "0");
+$("#helpBtn").onclick = () => $("#help").style.display = $("#help").style.display === "block" ? "none" : "block";
+$("#lightbox").onclick = () => $("#lightbox").style.display = "none";
+// Erster Klick irgendwo erlaubt Ton (Autoplay-Regeln des Browsers)
+document.addEventListener("pointerdown", () => { if (!soundOn && lsGet("sound", "1") === "1") setSound(true); }, { once: true });
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,809 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reel-Inbox</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='20' fill='%237C5CFF'/%3E%3Cpath d='M20 34v8a4 4 0 0 0 4 4h16a4 4 0 0 0 4-4v-8M32 16v20m-8-8 8 8 8-8' stroke='white' stroke-width='4.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<!-- lokal statt CDN: lädt sofort und auch ohne Internet (marked 12.0.2, MIT · DOMPurify 3.1.6, Apache-2.0/MPL-2.0) -->
+<script src="/static/vendor/marked.min.js"></script>
+<script src="/static/vendor/purify.min.js"></script>
+<style>
+/* Farben wie in der Android-App: Zink-Neutraltöne, eine Akzentfarbe */
+:root {
+  --bg: #fafafa; --flaeche: #ffffff; --seite: #f4f4f5; --text: #09090b; --text2: #3f3f46; --leise: #71717a; --rand: #e4e4e7; --rand2: #f0f0f2;
+  --hover: #ececef; --primaer: #18181b; --primaer-text: #fafafa; --akzent: #7c5cff; --akzent-weich: #f1edff; --akzent-text: #5b3fe0;
+  --gut: #16a34a; --mittel: #d97706; --schlecht: #dc2626; --neutral: #71717a;
+  --schatten: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04);
+  --feder: cubic-bezier(.34,1.3,.64,1); --ruhig: cubic-bezier(.2,.8,.2,1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c0c0e; --flaeche: #151518; --seite: #111114; --text: #fafafa; --text2: #d4d4d8; --leise: #a1a1aa; --rand: #27272a; --rand2: #1d1d21;
+    --hover: #1f1f24; --primaer: #fafafa; --primaer-text: #18181b; --akzent: #9b87ff; --akzent-weich: #221d38; --akzent-text: #b8a8ff;
+    --gut: #4ade80; --mittel: #fbbf24; --schlecht: #f87171; --neutral: #a1a1aa;
+    --schatten: 0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.2);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+  font: 14px/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+a { color: var(--akzent-text); text-decoration: none; } a:hover { text-decoration: underline; }
+svg { flex: none; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--rand); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--leise); }
+
+#app { display: grid; grid-template-columns: 288px minmax(0, 1fr) 0 var(--chat-w, 420px); height: 100vh; }
+#app.chat-zu { grid-template-columns: 288px minmax(0, 1fr) 0 0; }
+#app.chat-zu #chat, #app.chat-zu #griff { visibility: hidden; }
+
+/* ---------- Seitenleiste ---------- */
+#seite { background: var(--seite); border-right: 1px solid var(--rand); display: flex; flex-direction: column; min-height: 0; }
+.marke-kopf { display: flex; align-items: center; gap: 9px; padding: 16px 16px 12px; font-weight: 650; font-size: 15px; letter-spacing: -.01em; }
+.marke-kopf .logo { width: 24px; height: 24px; border-radius: 8px; background: var(--akzent); display: grid; place-items: center; }
+.marke-kopf small { margin-left: auto; color: var(--leise); font-weight: 400; font-size: 12px; }
+.suchfeld { margin: 0 12px; position: relative; }
+.suchfeld svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--leise); }
+.suchfeld input { width: 100%; height: 34px; border-radius: 999px; border: 1px solid var(--rand); background: var(--flaeche); padding: 0 12px 0 32px;
+  outline: none; font-size: 13px; transition: border-color .2s, box-shadow .2s; }
+.suchfeld input:focus { border-color: var(--akzent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--akzent) 16%, transparent); }
+.segment { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 12px 6px; }
+.segment button { height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; color: var(--leise); border: 1px solid var(--rand); background: var(--flaeche); transition: background .15s, color .15s, border-color .15s; }
+.segment button:hover { background: var(--hover); color: var(--text); }
+.segment button.an { background: var(--primaer); color: var(--primaer-text); border-color: var(--primaer); font-weight: 600; }
+#baum { flex: 1; overflow-y: auto; padding: 4px 8px 20px; }
+.ordnung { display: flex; gap: 2px; margin: 0 12px 2px; font-size: 12px; color: var(--leise); align-items: center; }
+.ordnung button { padding: 3px 8px; border-radius: 999px; color: var(--leise); }
+.ordnung button:hover { background: var(--hover); }
+.ordnung button.an { color: var(--text); font-weight: 600; }
+.ueber { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--leise); padding: 14px 10px 4px; }
+.gruppe-kopf { width: 100%; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 10px; font-size: 13px; font-weight: 600;
+  color: var(--text2); transition: background .15s; }
+.gruppe-kopf:hover { background: var(--hover); }
+.gruppe-kopf .pf { color: var(--leise); transition: transform .25s var(--ruhig); }
+.gruppe.offen .gruppe-kopf .pf { transform: rotate(90deg); }
+.gruppe-kopf .n { margin-left: auto; font-weight: 500; font-size: 12px; color: var(--leise); }
+.gruppe-kopf .ic { color: var(--leise); } .gruppe.projekt .gruppe-kopf .ic { color: var(--akzent); }
+.gruppe-inhalt { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s var(--ruhig); }
+.gruppe.offen .gruppe-inhalt { grid-template-rows: 1fr; }
+.gruppe-inhalt > div { overflow: hidden; }
+.zeile { width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 10px; border-radius: 12px; text-align: left;
+  transition: background .15s, transform .25s var(--feder); position: relative; }
+.zeile:hover { background: var(--hover); }
+.zeile:active { transform: scale(.985); }
+.zeile.an { background: var(--flaeche); box-shadow: var(--schatten), 0 0 0 1px var(--rand); }
+.zeile .bild { width: 30px; height: 40px; border-radius: 7px; background: var(--rand) center/cover; flex: none; }
+.zeile .txt { min-width: 0; flex: 1; }
+.zeile .t { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zeile.neu .t { font-weight: 700; }
+.zeile.neu::before { content: ""; position: absolute; left: 2px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--akzent); }
+.zeile.weg .bild, .zeile.weg .t { opacity: .45; }
+.zeile .m { font-size: 11.5px; color: var(--leise); display: flex; align-items: center; gap: 5px; }
+.punkt { width: 6px; height: 6px; border-radius: 50%; background: var(--akzent); display: inline-block; }
+.punkt.live { animation: puls 1.2s infinite; }
+.chip { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; display: inline-grid; place-items: center; font-weight: 700; font-size: 11.5px;
+  color: var(--c, var(--neutral)); background: color-mix(in srgb, var(--c, var(--neutral)) 14%, transparent); }
+.w-A { --c: var(--gut); } .w-B { --c: var(--mittel); } .w-C { --c: var(--neutral); }
+.nichts { color: var(--leise); text-align: center; padding: 40px 10px; font-size: 13px; }
+
+/* ---------- Detail ---------- */
+#detail { overflow-y: auto; min-width: 0; }
+.leer { height: 100%; display: grid; place-items: center; color: var(--leise); text-align: center; padding: 40px; }
+.inhalt { max-width: 1040px; margin: 0 auto; padding: 22px 32px 60px; animation: rein .3s var(--ruhig); }
+@keyframes rein { from { opacity: 0; transform: translateY(6px); } }
+.pfad { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--leise); margin-bottom: 8px; flex-wrap: wrap; min-height: 30px; }
+.pfad .sep { opacity: .5; }
+.pfad .rechts { margin-left: auto; display: flex; gap: 6px; }
+h1.titel { font-size: 24px; line-height: 1.25; letter-spacing: -.02em; margin: 0; font-weight: 700; }
+.untertitel { color: var(--leise); font-size: 14.5px; margin-top: 4px; }
+.knopf { height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--rand); background: var(--flaeche); font-size: 12.5px;
+  display: inline-flex; align-items: center; gap: 6px; transition: transform .25s var(--feder), background .15s; white-space: nowrap; color: var(--text2); }
+.knopf:hover { background: var(--hover); text-decoration: none; } .knopf:active { transform: scale(.94); }
+.symbol { width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; color: var(--leise); transition: background .15s, color .15s, transform .25s var(--feder); }
+.symbol:hover { background: var(--hover); color: var(--text); } .symbol:active { transform: scale(.9); } .symbol:disabled { opacity: .35; pointer-events: none; }
+
+.raster { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 28px; align-items: start; margin-top: 20px; }
+.raster.ohne-medium { grid-template-columns: minmax(0, 1fr); }
+.medium { position: sticky; top: 16px; }
+.video { position: relative; border-radius: 22px; overflow: hidden; background: #000; aspect-ratio: 9 / 16; box-shadow: var(--schatten); }
+.video video { width: 100%; height: 100%; object-fit: contain; display: block; cursor: pointer; }
+.video .play { position: absolute; inset: 0; margin: auto; width: 58px; height: 58px; border-radius: 50%; background: rgba(0,0,0,.45); backdrop-filter: blur(6px);
+  display: grid; place-items: center; pointer-events: none; transition: opacity .2s, transform .3s var(--feder); }
+.video.laeuft .play { opacity: 0; transform: scale(.7); }
+.video .leiste { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 14px 12px; display: flex; align-items: center; gap: 10px;
+  background: linear-gradient(transparent, rgba(0,0,0,.5)); opacity: 0; transition: opacity .2s; }
+.video:hover .leiste, .video:not(.laeuft) .leiste { opacity: 1; }
+.video .balken { flex: 1; height: 4px; border-radius: 4px; background: rgba(255,255,255,.3); cursor: pointer; }
+.video .balken i { display: block; height: 100%; width: 0; background: #fff; border-radius: 4px; }
+.video .ton { color: #fff; display: grid; place-items: center; }
+.bilder { display: grid; gap: 8px; } .bilder img { width: 100%; border-radius: 16px; display: block; cursor: zoom-in; }
+
+.urteil { background: var(--flaeche); border: 1px solid var(--rand); border-radius: 22px; padding: 18px 20px; box-shadow: var(--schatten); }
+.urteil-kopf { display: flex; align-items: center; gap: 14px; }
+.wert-gross { width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; font-weight: 800; font-size: 21px; flex: none;
+  color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+.urteil-kopf b { font-size: 17px; display: block; letter-spacing: -.01em; }
+.urteil-kopf small { color: var(--leise); font-size: 12.5px; }
+.urteil p { margin: 12px 0 0; font-size: 15px; line-height: 1.5; color: var(--text2); }
+.fakten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-top: 16px; background: var(--rand2); border-radius: 14px; overflow: hidden; }
+.fakt { background: color-mix(in srgb, var(--seite) 60%, var(--flaeche)); padding: 9px 12px; min-width: 0; }
+.fakt small { display: block; font-size: 11px; color: var(--leise); }
+.fakt span { font-size: 13px; font-weight: 550; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fakt span i { width: 7px; height: 7px; border-radius: 50%; background: var(--c, var(--neutral)); flex: none; }
+.gut { --c: var(--gut); } .mittel { --c: var(--mittel); } .schlecht { --c: var(--schlecht); }
+.meta-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--akzent-text); background: var(--akzent-weich); padding: 3px 9px; border-radius: 999px; margin-bottom: 6px; font-weight: 500; }
+
+.karte { background: var(--flaeche); border: 1px solid var(--rand); border-radius: 18px; padding: 14px 16px; margin-top: 12px; }
+.karte-kopf { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--leise); text-transform: uppercase; letter-spacing: .05em; }
+.karte.frage { background: var(--akzent-weich); border-color: transparent; }
+.karte.frage .karte-kopf { color: var(--akzent-text); }
+.karte.frage p { margin: 6px 0 0; color: var(--text2); white-space: pre-wrap; }
+.klemm { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mehr { color: var(--akzent-text); font-size: 12.5px; font-weight: 500; margin-top: 4px; }
+.projekt-zeile { display: flex; gap: 12px; align-items: flex-start; margin-top: 8px; }
+.projekt-zeile .ic { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 700;
+  color: var(--c, var(--akzent)); background: color-mix(in srgb, var(--c, var(--akzent)) 14%, transparent); }
+.projekt-zeile b { display: block; }
+.projekt-zeile .k { color: var(--leise); font-size: 13.5px; }
+
+.reiter { display: flex; gap: 2px; margin: 24px 0 4px; border-bottom: 1px solid var(--rand); position: sticky; top: 0; background: var(--bg); z-index: 2; }
+.reiter button { position: relative; padding: 10px 12px; font-size: 13.5px; color: var(--leise); font-weight: 500; transition: color .15s; }
+.reiter button:hover { color: var(--text); }
+.reiter button.an { color: var(--text); font-weight: 600; }
+.reiter button.an::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--akzent); }
+.reiter-inhalt { animation: rein .25s var(--ruhig); padding-top: 8px; }
+.block { padding: 14px 0; } .block + .block { border-top: 1px solid var(--rand2); }
+.block h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--leise); font-weight: 600; display: flex; align-items: center; gap: 7px; }
+.block.naechster { background: var(--akzent-weich); border-radius: 16px; padding: 14px 16px; margin: 6px 0; border: 0; }
+.block.naechster h3 { color: var(--akzent-text); }
+.block.naechster + .block { border-top: 0; }
+.check { display: grid; grid-template-columns: 150px minmax(0, 1fr); column-gap: 16px; }
+.check > div { padding: 11px 0; border-top: 1px solid var(--rand2); }
+.check > div:nth-child(-n+2) { border-top: 0; }
+.check .l { color: var(--leise); font-size: 13px; }
+.klapp { border-top: 1px solid var(--rand2); } .klapp:first-child { border-top: 0; }
+.klapp > button { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 13px 0; font-weight: 600; text-align: left; gap: 12px; }
+.klapp > button svg { transition: transform .3s var(--ruhig); color: var(--leise); }
+.klapp.offen > button svg { transform: rotate(180deg); }
+.klapp .koerper { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s var(--ruhig); }
+.klapp.offen .koerper { grid-template-rows: 1fr; }
+.klapp .koerper > div { overflow: hidden; }
+.klapp .koerper .md { padding-bottom: 14px; }
+.links { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
+.links a { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--rand); background: var(--flaeche); color: var(--text2); min-width: 0; }
+.links a:hover { background: var(--hover); text-decoration: none; }
+.links a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--leise); }
+.links a span b { color: var(--text); font-weight: 600; }
+
+.md { font-size: 14px; color: var(--text2); line-height: 1.6; overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+.md p { margin: 0 0 8px; } .md li { margin: 3px 0; } .md ul, .md ol { padding-left: 20px; margin: 0 0 8px; }
+.md strong { color: var(--text); font-weight: 600; }
+.md h1, .md h2, .md h3, .md h4 { font-size: 14px; margin: 14px 0 6px; color: var(--text); }
+.md img { max-width: 100%; border-radius: 12px; }
+.md code { background: var(--hover); border-radius: 6px; padding: 1px 5px; font-size: 12.5px; font-family: "Cascadia Code", Consolas, monospace; }
+.md pre { background: var(--hover); border-radius: 12px; padding: 12px; overflow-x: auto; } .md pre code { padding: 0; background: none; }
+.md table { border-collapse: collapse; font-size: 13px; display: block; overflow-x: auto; } .md td, .md th { border: 1px solid var(--rand); padding: 4px 8px; }
+.md blockquote { margin: 6px 0; padding-left: 12px; border-left: 3px solid var(--rand); color: var(--leise); }
+.md hr { border: 0; border-top: 1px solid var(--rand); }
+
+/* ---------- Ziehgriff ---------- */
+#griff { position: relative; z-index: 5; }
+#griff::before { content: ""; position: absolute; top: 0; bottom: 0; left: -5px; width: 10px; cursor: col-resize; }
+#griff::after { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: transparent; transition: background .15s; }
+#griff:hover::after, #griff.zieht::after { background: var(--akzent); }
+body.zieht { cursor: col-resize; user-select: none; } body.zieht video { pointer-events: none; }
+
+/* ---------- Chat ---------- */
+#chat { border-left: 1px solid var(--rand); display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--flaeche); }
+.chatkopf { height: 52px; padding: 0 10px 0 16px; display: flex; align-items: center; gap: 2px; border-bottom: 1px solid var(--rand2); flex: none; }
+.chatkopf .wer { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; }
+.funke { width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; background: var(--akzent-weich); color: var(--akzent-text); flex: none; }
+.chatkopf b { font-size: 14px; display: block; line-height: 1.2; }
+.chatkopf small { color: var(--leise); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+#verlauf { flex: 1; overflow-y: auto; padding: 20px 18px 10px; display: flex; flex-direction: column; gap: 22px; }
+.aeltere { align-self: center; font-size: 12px; color: var(--leise); padding: 4px 12px; border-radius: 999px; border: 1px solid var(--rand); }
+.aeltere:hover { background: var(--hover); }
+.nachricht { animation: rein .3s var(--ruhig); position: relative; }
+.nachricht.nico { align-self: flex-end; max-width: 85%; background: var(--hover); padding: 9px 14px; border-radius: 18px 18px 6px 18px; white-space: pre-wrap; }
+.nachricht .aktionen { display: flex; gap: 2px; margin-top: 2px; opacity: 0; transition: opacity .15s; color: var(--leise); font-size: 11.5px; align-items: center; white-space: nowrap; }
+.nachricht:hover .aktionen { opacity: 1; }
+.nachricht .aktionen .symbol { width: 26px; height: 26px; }
+.nachricht.nico .aktionen { position: absolute; right: 2px; top: 100%; }
+.denkt { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--leise); padding: 5px 12px 5px 8px; border-radius: 999px; background: var(--seite); margin-top: 6px; }
+.denkt .kreis { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--rand); border-top-color: var(--akzent); animation: dreh .8s linear infinite; }
+@keyframes dreh { to { transform: rotate(360deg); } }
+@keyframes puls { 50% { opacity: .35; } }
+.schritte { font-size: 12.5px; color: var(--leise); margin-bottom: 8px; }
+.schritte summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--seite); }
+.schritte summary::-webkit-details-marker { display: none; }
+.schritte summary::after { content: "›"; transition: transform .2s; } .schritte[open] summary::after { transform: rotate(90deg); }
+.schritte ul { list-style: none; margin: 6px 0 0; padding: 0 0 0 4px; border-left: 2px solid var(--rand); }
+.schritte li { padding: 2px 0 2px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.schritte li.aendert { color: var(--akzent-text); }
+.fehler { color: var(--schlecht); font-size: 13px; background: color-mix(in srgb, var(--schlecht) 8%, transparent); padding: 8px 12px; border-radius: 12px; margin-top: 6px; }
+.start { margin: auto 0; text-align: center; padding: 10px 6px; }
+.start .funke { width: 40px; height: 40px; border-radius: 14px; margin: 0 auto 12px; }
+.start b { font-size: 15px; display: block; }
+.start p { color: var(--leise); font-size: 13px; margin: 4px 0 16px; }
+.vorschlaege { display: flex; flex-direction: column; gap: 6px; }
+.vorschlaege button { text-align: left; padding: 9px 14px; border-radius: 14px; border: 1px solid var(--rand); font-size: 13px; color: var(--text2);
+  transition: background .15s, border-color .15s, transform .25s var(--feder); }
+.vorschlaege button:hover { background: var(--hover); border-color: var(--hover); }
+.vorschlaege button:active { transform: scale(.98); }
+.vorschlaege button.eigen { border-color: color-mix(in srgb, var(--akzent) 35%, transparent); color: var(--akzent-text); }
+.eingabe { padding: 10px 14px 14px; flex: none; }
+.chat-modus { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+.chat-modus button { height: 26px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--rand); background: var(--flaeche); font-size: 12px; color: var(--leise); transition: background .15s, color .15s, border-color .15s; }
+.chat-modus button:hover { background: var(--hover); color: var(--text); }
+.chat-modus button.an { background: var(--akzent); border-color: var(--akzent); color: #fff; font-weight: 600; }
+.feld { border: 1px solid var(--rand); border-radius: 20px; background: var(--flaeche); box-shadow: var(--schatten); transition: border-color .2s, box-shadow .2s; }
+.feld:focus-within { border-color: color-mix(in srgb, var(--akzent) 60%, var(--rand)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--akzent) 12%, transparent); }
+.feld textarea { width: 100%; border: 0; outline: none; background: none; resize: none; max-height: 200px; padding: 12px 14px 4px; line-height: 1.45; display: block; }
+.feld-leiste { display: flex; align-items: center; gap: 4px; padding: 4px 6px 6px 8px; }
+.feld-leiste .hinweis { flex: 1; font-size: 11px; color: var(--leise); padding-left: 4px; white-space: nowrap; overflow: hidden; }
+.rund { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: transform .25s var(--feder), background .2s, opacity .2s; }
+.rund:active { transform: scale(.88); }
+.rund.senden { background: var(--primaer); color: var(--primaer-text); } .rund.senden:disabled { opacity: .25; cursor: default; }
+.rund.mikro { color: var(--leise); } .rund.mikro:hover { background: var(--hover); color: var(--text); }
+.rund.mikro.an { background: var(--schlecht); color: #fff; animation: ring 1.2s infinite; }
+@keyframes ring { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--schlecht) 22%, transparent); } }
+#chat-auf { position: fixed; right: 20px; bottom: 20px; height: 44px; padding: 0 18px 0 14px; border-radius: 999px; background: var(--primaer); color: var(--primaer-text);
+  display: none; align-items: center; gap: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.2); font-weight: 600; font-size: 13.5px; z-index: 10;
+  transition: transform .25s var(--feder); }
+#chat-auf:active { transform: scale(.94); }
+#app.chat-zu ~ #chat-auf { display: inline-flex; }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--primaer); color: var(--primaer-text); padding: 9px 16px;
+  border-radius: 999px; font-size: 13px; z-index: 20; animation: rein .25s var(--ruhig); }
+
+@media (max-width: 1280px) { .raster { grid-template-columns: 220px minmax(0, 1fr); gap: 20px; } .fakten { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1050px) { .raster { grid-template-columns: minmax(0, 1fr); } .medium { position: static; max-width: 260px; } .check { grid-template-columns: 1fr; } .check > div:nth-child(even) { border-top: 0; padding-top: 0; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="seite">
+    <div class="marke-kopf"><span class="logo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v4a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-4M12 3v11m-4-4 4 4 4-4"/></svg></span>Reel-Inbox<small id="anzahl"></small></div>
+    <div class="suchfeld"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="suche" placeholder="Suchen" autocomplete="off" title="Suchen ( / )"></div>
+    <div class="segment" id="filter"></div>
+    <div class="ordnung" id="ordnung"></div>
+    <div id="baum"></div>
+  </aside>
+  <main id="detail"><div class="leer">Lade …</div></main>
+  <div id="griff" title="Ziehen ändert die Breite · Doppelklick setzt zurück"></div>
+  <section id="chat"></section>
+</div>
+<button id="chat-auf"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Claude fragen</button>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+marked.use({ renderer: { link(href, title, text) { return `<a href="${href}" target="_blank" rel="noopener">${text}</a>`; } } });
+const md = s => DOMPurify.sanitize(marked.parse(String(s || "")), { ADD_ATTR: ["target"] });
+const mdZeile = s => DOMPurify.sanitize(marked.parseInline(String(s || "")), { ADD_ATTR: ["target"] });
+const ls = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+const I = {
+  pfeil: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>`,
+  rechts: `<svg class="pf" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>`,
+  ordner: `<svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`,
+  projekt: `<svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>`,
+  funke: `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c.6 5.4 3.6 8.4 9 9v.2c-5.4.6-8.4 3.6-9 9h-.2c-.6-5.4-3.6-8.4-9-9V11c5.4-.6 8.4-3.6 9-9z"/></svg>`,
+  mikro: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`,
+  hoch: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>`,
+  stopp: `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>`,
+  terminal: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 4 4-4 4M12 17h7"/></svg>`,
+  neu: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>`,
+  zu: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>`,
+  kopie: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>`,
+  extern: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>`,
+  ton: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="w" d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>`,
+};
+const ORDNER = { "ai-tools": "KI-Tools", "ai-video": "KI-Video & Bild", "claude-und-prompts": "Claude & Prompts", "dev-tools-und-repos": "Dev-Tools & Repos",
+  "app-dev": "App-Entwicklung", "app-design": "App-Design", "webdesign": "Webdesign", "3d-und-blender": "3D & Blender", "business-und-steuern": "Business & Steuern",
+  "privat": "Privat", "ui-referenzen": "UI-Referenzen" };
+const URTEIL = { ausprobieren: "Ausprobieren", projekt: "Für ein Projekt", merken: "Merken", verwerfen: "Verwerfen" };
+const ABSICHT = { ausprobieren: "Ausprobieren", nachbauen: "Nachbauen", lernen: "Lernen", "echt-pruefen": "Echt?", inspiration: "Inspiration", merken: "Nur merken" };
+const MODUS = { audio: "Nur Audio", video: "Nur Video", beides: "Audio + Video" };
+const STUFE = {
+  nutzen: { hoch: "gut", mittel: "mittel", gering: "schlecht" },
+  machbar: { ja: "gut", eingeschraenkt: "mittel", unklar: "mittel", nein: "schlecht" },
+  aktuell: { ja: "gut", teilweise: "mittel", ueberholt: "schlecht" },
+};
+const SCHOEN = { eingeschraenkt: "eingeschränkt", ueberholt: "überholt", keiner: "niemand", "kommentar-koeder": "Kommentar-Köder", affiliate: "Affiliate",
+  "kurs-oder-community": "Kurs/Community", "eigenes-produkt": "eigenes Produkt", "agentur-akquise": "Agentur" };
+const WERKZEUG = { WebSearch: "Sucht im Web", WebFetch: "Liest eine Webseite", Read: "Liest eine Datei", Grep: "Durchsucht Dateien",
+  Glob: "Sucht Dateien", Edit: "Ändert die Notiz", Write: "Schreibt eine Datei", Bash: "Führt ein Skript aus", Umsetzen: "Setzt im Projekt um" };
+
+let FUNDE = [], gewaehlt = null, filter = ls.get("filter", "alle"), reiter = ls.get("reiter", "ueberblick");
+if (!["alle", "passt", "passt-nicht", "A", "chat"].includes(filter)) filter = "alle";
+let ordnung = ls.get("ordnung", "ordner");   // "ordner" = nach Projekten/Ordnern, "neu" = Neueste zuerst, "wert" = nach Wert
+if (!["ordner", "neu", "wert"].includes(ordnung)) ordnung = "ordner";
+const gespeicherteGruppen = ls.get("gruppen", null);
+const offen = new Set(gespeicherteGruppen ? JSON.parse(gespeicherteGruppen) : []);
+const STROEME = {};   // Antworten, die dieses Fenster gerade empfängt: {id: {roh, werkzeug, fehler, fertig}}
+let zeigeAlle = false, CHAT = null, pollTimer = null, chatModus = "rueckfrage";
+
+const wertVon = f => f.wert;
+// „Neu“ = noch nie angeklickt. Beim allerersten Start gilt alles Vorhandene als gesehen.
+const GESEHEN = new Set(JSON.parse(ls.get("gesehen", "null") || "null") || []);
+const ersterStart = !ls.get("gesehen", null);
+const gesehenMerken = () => ls.set("gesehen", JSON.stringify([...GESEHEN]));
+const datum = s => /^\d{4}-\d\d-\d\d/.test(s || "") ? new Date(s).toLocaleDateString("de-DE", { day: "numeric", month: "short" }) : "";
+const schoen = v => SCHOEN[v] || String(v ?? "–");
+function titelTeile(t) {   // "Geometric (geometric-art.com): Kontur-, …" → ["Geometric (geometric-art.com)", "Kontur-, …"]
+  const m = String(t).match(/^["„]?([^":“]{3,70}?)["“]?\s*:\s+(.+)$/);
+  return m ? [m[1].trim(), m[2].trim()] : [String(t).replace(/^"|"$/g, ""), ""];
+}
+const gruppeVon = f => f.projekt ? "p:" + f.projekt : "k:" + f.thema;
+const gruppeName = g => g.startsWith("p:") ? g.slice(2) : (ORDNER[g.slice(2)] || g.slice(2));
+const gruppenMerken = () => ls.set("gruppen", JSON.stringify([...offen]));
+function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
+
+async function laden(erst = true) {
+  const d = await (await fetch("/api/app/funde")).json();
+  const alt = FUNDE.find(f => f.id === gewaehlt);
+  FUNDE = d.funde;
+  $("#anzahl").textContent = FUNDE.length;
+  if (erst) {
+    const ziel = decodeURIComponent(location.hash.slice(1));
+    if (!gespeicherteGruppen) FUNDE.filter(f => f.projekt).forEach(f => offen.add(gruppeVon(f)));
+    if (ersterStart) { FUNDE.forEach(f => GESEHEN.add(f.id)); gesehenMerken(); }
+    filterZeichnen();
+    waehlen(FUNDE.some(f => f.id === ziel) ? ziel : FUNDE[0]?.id);
+  } else {
+    baumZeichnen();
+    const neu = FUNDE.find(f => f.id === gewaehlt);
+    if (neu && alt && neu.geaendert !== alt.geaendert) detailZeichnen(neu);
+  }
+}
+
+/* ---------- Seitenleiste: nach Projekten und Ordnern gruppiert ---------- */
+function filterZeichnen() {
+  const opts = [["alle", "Alle"], ["passt", "Passt"], ["passt-nicht", "Passt nicht"], ["A", "Wert A"], ["chat", "Chats"]];
+  $("#filter").innerHTML = opts.map(([k, t]) => `<button class="${k === filter ? "an" : ""}" data-k="${k}">${t}</button>`).join("");
+  $("#filter").querySelectorAll("button").forEach(b => b.onclick = () => { filter = b.dataset.k; ls.set("filter", filter); filterZeichnen(); baumZeichnen(); });
+  const ord = [["ordner", "Ordner"], ["neu", "Neueste"], ["wert", "Wert"]];
+  $("#ordnung").innerHTML = ord.map(([k, t]) => `<button class="${k === ordnung ? "an" : ""}" data-k="${k}">${t}</button>`).join("");
+  $("#ordnung").querySelectorAll("button").forEach(b => b.onclick = () => { ordnung = b.dataset.k; ls.set("ordnung", ordnung); $("#baum").scrollTop = 0; filterZeichnen(); baumZeichnen(); });
+}
+// Zeitabschnitte für „Neueste zuerst“ (die Liste kommt vom Server schon absteigend nach Datum)
+function zeitraum(s) {
+  if (!/^\d{4}-\d\d-\d\d/.test(s || "")) return "Ohne Datum";
+  const d = new Date(s.slice(0, 10) + "T00:00"), heute = new Date(); heute.setHours(0, 0, 0, 0);
+  const tage = Math.round((heute - d) / 864e5);
+  if (tage <= 0) return "Heute";
+  if (tage === 1) return "Gestern";
+  if (tage < 7) return "Diese Woche";
+  if (tage < 30) return "Letzte 30 Tage";
+  return d.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+}
+function listeNeuZeichnen(liste) {
+  let html = "", abschnitt = null;
+  for (const f of liste) {
+    const z = zeitraum(f.gespeichert);
+    if (z !== abschnitt) { abschnitt = z; html += `<div class="ueber">${esc(z)}</div>`; }
+    html += zeileHtml(f);
+  }
+  return html;
+}
+function sichtbar() {
+  const q = $("#suche").value.trim().toLowerCase();
+  return FUNDE.filter(f => (filter === "alle"
+      || (filter === "passt" && ["ja", "teilweise"].includes(f.projekt_check?.passt))
+      || (filter === "passt-nicht" && f.projekt_check?.passt === "nein")
+      || (filter === "A" && wertVon(f) === "A")
+      || (filter === "chat" && (f.chat || STROEME[f.id])))
+    && (!q || [f.titel, f.fazit, f.creator, f.projekt, ORDNER[f.thema]].join(" ").toLowerCase().includes(q)));
+}
+function listeWertZeichnen(liste) {
+  const rang = { A: 0, B: 1, C: 2 };
+  const sortiert = [...liste].sort((a, b) => (rang[wertVon(a)] ?? 3) - (rang[wertVon(b)] ?? 3) || (b.substanz || 0) - (a.substanz || 0));
+  let html = "", abschnitt = null;
+  for (const f of sortiert) {
+    const w = "Wert " + (wertVon(f) || "?");
+    if (w !== abschnitt) { abschnitt = w; html += `<div class="ueber">${esc(w)}</div>`; }
+    html += zeileHtml(f);
+  }
+  return html;
+}
+function baumZeichnen() {
+  const liste = sichtbar(), alleAuf = !!$("#suche").value.trim() || filter !== "alle";
+  const gruppen = new Map();
+  for (const f of liste) { const g = gruppeVon(f); if (!gruppen.has(g)) gruppen.set(g, []); gruppen.get(g).push(f); }
+  const sortiert = [...gruppen.keys()].sort((a, b) => (a[0] === b[0] ? 0 : a[0] === "p" ? -1 : 1) || gruppeName(a).localeCompare(gruppeName(b), "de"));
+  let html = ordnung === "neu" ? listeNeuZeichnen(liste) : ordnung === "wert" ? listeWertZeichnen(liste) : "", art = "";
+  if (ordnung === "ordner") for (const g of sortiert) {
+    if (g[0] !== art) { art = g[0]; html += `<div class="ueber">${art === "p" ? "Projekte" : "Ordner"}</div>`; }
+    html += `<div class="gruppe ${alleAuf || offen.has(g) ? "offen" : ""} ${art === "p" ? "projekt" : ""}" data-g="${esc(g)}">
+      <button class="gruppe-kopf">${I.rechts}${art === "p" ? I.projekt : I.ordner}<span>${esc(gruppeName(g))}</span><span class="n">${gruppen.get(g).length}</span></button>
+      <div class="gruppe-inhalt"><div>${gruppen.get(g).map(zeileHtml).join("")}</div></div></div>`;
+  }
+  const scroll = $("#baum").scrollTop;
+  $("#baum").innerHTML = html || `<div class="nichts">Nichts gefunden</div>`;
+  $("#baum").scrollTop = scroll;
+  $("#baum").querySelectorAll(".gruppe-kopf").forEach(b => b.onclick = () => {
+    const el = b.parentElement, g = el.dataset.g;
+    el.classList.toggle("offen"); el.classList.contains("offen") ? offen.add(g) : offen.delete(g); gruppenMerken();
+  });
+  $("#baum").querySelectorAll(".zeile").forEach(b => b.onclick = () => waehlen(b.dataset.id));
+}
+function zeileHtml(f) {
+  const [t] = titelTeile(f.titel), w = wertVon(f);
+  const chat = STROEME[f.id] && !STROEME[f.id].fertig ? '<span class="punkt live" title="Claude antwortet"></span>' : f.chat ? '<span class="punkt" title="Mit Chat"></span>' : "";
+  const passtLabel = { ja: "Passt", teilweise: "Teilweise", nein: "Passt nicht", fehler: "Fehler" }[f.projekt_check?.passt];
+  const klassen = [f.id === gewaehlt && "an", !GESEHEN.has(f.id) && "neu"].filter(Boolean).join(" ");
+  return `<button class="zeile ${klassen}" data-id="${esc(f.id)}" title="${esc(f.titel)}">
+    <span class="bild" style="${f.vorschau ? `background-image:url('${f.vorschau}')` : ""}"></span>
+    <span class="txt"><div class="t">${esc(t)}</div><div class="m">${chat}${esc([datum(f.gespeichert) || f.quelle_typ, passtLabel].filter(Boolean).join(" · "))}</div></span>
+    <span class="chip w-${esc(w)}">${esc(w)}</span></button>`;
+}
+
+/* ---------- Detail ---------- */
+function teile(body) {   // Notiz an "## " zerlegen; der Text vor der ersten Überschrift ist "**Kurz:** …"
+  const text = body.replace(/^# .*\n/m, "");
+  const out = []; let titel = "_kurz", buf = [];
+  const fertig = () => { const t = buf.join("\n").trim().replace(/^\*\*Kurz:\*\*\s*/, ""); if (t) out.push([titel, t]); buf = []; };
+  for (const z of text.split("\n")) { if (z.startsWith("## ")) { fertig(); titel = z.slice(3).trim(); } else buf.push(z); }
+  fertig();
+  return out;
+}
+function waehlen(id) {
+  if (!id) { $("#detail").innerHTML = `<div class="leer">Noch keine Funde.</div>`; $("#chat").innerHTML = ""; return; }
+  const f = FUNDE.find(x => x.id === id); if (!f) return;
+  gewaehlt = id; zeigeAlle = false; history.replaceState(null, "", "#" + encodeURIComponent(id));
+  if (!GESEHEN.has(id)) { GESEHEN.add(id); gesehenMerken(); }
+  if (!offen.has(gruppeVon(f))) { offen.add(gruppeVon(f)); gruppenMerken(); }
+  baumZeichnen();
+  $(`.zeile[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
+  detailZeichnen(f); chatLaden(id);
+}
+function fakt(label, wert, stufe) {
+  return `<div class="fakt"><small>${label}</small><span class="${stufe || ""}" title="${esc(wert)}">${stufe ? "<i></i>" : ""}${esc(wert)}</span></div>`;
+}
+function detailZeichnen(f) {
+  const [titel, unter] = titelTeile(f.titel), w = wertVon(f);
+  const alle = teile(f.body);
+  const projektTeil = alle.find(([t]) => t.startsWith("Projekt-Check"));
+  const verkauf = (f.verkauf || []).filter(Boolean);
+  const fakten = [   // nur, was die Notiz wirklich hat (UI-Referenzen haben z. B. keinen Hype-Check)
+    f.nutzen && fakt("Nutzen für dich", schoen(f.nutzen), STUFE.nutzen[f.nutzen]),
+    f.machbar && fakt("So machbar", schoen(f.machbar), STUFE.machbar[f.machbar]),
+    f.aktuell && fakt("Aktuell", schoen(f.aktuell), STUFE.aktuell[f.aktuell]),
+    f.kosten && fakt("Kosten", f.kosten),
+    f.aufwand && fakt("Aufwand", f.aufwand),
+    verkauf.length && fakt("Wer verdient", verkauf.map(schoen).join(", "), verkauf[0] === "keiner" ? "gut" : "mittel"),
+  ].filter(Boolean).join("");
+  const pc = f.projekt_check, pcStufe = { ja: "gut", teilweise: "mittel", nein: "schlecht", fehler: "schlecht" }[pc?.passt] || "";
+  const medium = f.video
+    ? `<div class="video"><video src="${esc(f.video)}" loop playsinline preload="metadata"></video>
+        <div class="play"><svg width="26" height="26" viewBox="0 0 24 24" fill="#fff"><path d="M8 5.5v13l11-6.5z"/></svg></div>
+        <div class="leiste"><div class="balken"><i></i></div><button class="ton" title="Ton an/aus">${I.ton}</button></div></div>`
+    : f.bilder.length ? `<div class="bilder">${f.bilder.slice(0, 6).map(b => `<a href="${esc(b)}" target="_blank"><img src="${esc(b)}" alt="" loading="lazy"></a>`).join("")}</div>` : "";
+  $("#detail").innerHTML = `<div class="inhalt">
+    <div class="pfad">
+      <span>${esc(gruppeName(gruppeVon(f)))}</span>
+      ${f.projekt ? `<span class="sep">/</span><span>${esc(ORDNER[f.thema] || f.thema)}</span>` : ""}
+      ${datum(f.gespeichert) ? `<span class="sep">·</span><span>${esc(datum(f.gespeichert))}</span>` : ""}
+      ${f.creator ? `<span class="sep">·</span><span>${esc(f.creator)}</span>` : ""}
+      ${f.analyse_modus && f.analyse_modus !== "beides" ? `<span class="sep">·</span><span>${esc(MODUS[f.analyse_modus] || f.analyse_modus)}</span>` : ""}
+      <span class="rechts">${f.url ? `<a class="knopf" href="${esc(f.url)}" target="_blank" rel="noopener">${I.extern}Original</a>` : ""}</span>
+    </div>
+    <h1 class="titel">${esc(titel)}</h1>
+    ${unter ? `<div class="untertitel">${esc(unter)}</div>` : ""}
+    <div class="raster ${medium ? "" : "ohne-medium"}">
+      ${medium ? `<div class="medium">${medium}</div>` : ""}
+      <div>
+        <div class="urteil">
+          <div class="urteil-kopf"><span class="wert-gross w-${esc(w)}">${esc(w)}</span>
+            <div><b>${esc(URTEIL[f.urteil] || f.urteil || "")}</b><small>${f.substanz != null ? `Substanz ${esc(f.substanz)}/100` : ""}${f.absicht ? ` · Deine Absicht: ${esc(ABSICHT[f.absicht] || f.absicht)}` : ""}</small></div></div>
+          <p>${esc(f.fazit)}</p>
+          ${fakten ? `<div class="fakten">${fakten}</div>` : ""}
+        </div>
+        ${f.frage ? `<div class="karte frage"><div class="karte-kopf">${I.mikro}Deine Frage aus der App</div>
+          <p class="klemm">${esc(f.frage)}</p><button class="mehr" hidden>Ganz lesen</button></div>` : ""}
+        ${f.projekt ? `<div class="karte"><div class="karte-kopf">${I.projekt}Projekt-Check</div>
+          <div class="projekt-zeile"><span class="ic ${pcStufe}">${{ ja: "✓", teilweise: "~", nein: "✕", fehler: "!" }[pc?.passt] || "…"}</span>
+            <div><b>${pc?.passt ? { ja: "Passt zu ", teilweise: "Passt teilweise zu ", nein: "Passt nicht zu ", fehler: "Fehler bei " }[pc.passt] : "Wird geprüft gegen "}${esc(f.projekt)}</b>
+            <div class="k">${esc(pc?.kurz || "")}</div></div></div>
+          ${projektTeil ? `<div class="klapp"><button style="padding:10px 0 0;font-weight:500;color:var(--akzent-text);font-size:13px;justify-content:flex-start">Begründung ${I.pfeil}</button>
+            <div class="koerper"><div><div class="md" style="padding-top:8px">${md(projektTeil[1].replace(/^\*\*Passt:[^\n]*\n*/, ""))}</div></div></div></div>` : ""}
+          </div>` : ""}
+        <div class="reiter" id="reiter"></div>
+        <div id="reiter-inhalt"></div>
+      </div>
+    </div></div>`;
+  $("#detail").scrollTop = 0;
+  reiterZeichnen(f, alle);
+  const fr = $("#detail .frage p");
+  if (fr && fr.scrollHeight > fr.clientHeight + 2) { const m = $("#detail .frage .mehr"); m.hidden = false; m.onclick = () => { fr.classList.remove("klemm"); m.remove(); }; }
+  $("#detail .karte .klapp > button")?.addEventListener("click", e => e.currentTarget.parentElement.classList.toggle("offen"));
+  videoVerdrahten();
+}
+function reiterZeichnen(f, alle) {
+  const hat = n => alle.find(([t]) => t === n)?.[1];
+  const ueber = ["_kurz", "Auf einen Blick", "Für Nico", "Nicos Notiz"], weg = ["Hype-Check", "Belege"];
+  const details = alle.filter(([t]) => !ueber.includes(t) && !weg.includes(t) && !t.startsWith("Projekt-Check"));
+  const hype = hat("Hype-Check"), belege = hat("Belege");
+  const links = [...new Set([...(f.links || []), ...(f.repos || []).map(r => "https://github.com/" + r)])];
+  const R = [["ueberblick", "Überblick"], ...(hype ? [["hype", "Hype-Check"]] : []), ...(details.length ? [["details", "Recherche"]] : []),
+    ...(links.length || belege ? [["quellen", "Quellen" + (links.length ? ` · ${links.length}` : "")]] : [])];
+  if (!R.some(([k]) => k === reiter)) reiter = "ueberblick";
+  $("#reiter").innerHTML = R.map(([k, t]) => `<button class="${k === reiter ? "an" : ""}" data-k="${k}">${t}</button>`).join("");
+  $("#reiter").querySelectorAll("button").forEach(b => b.onclick = () => {
+    reiter = b.dataset.k; ls.set("reiter", reiter); reiterZeichnen(f, alle);
+    const r = $("#reiter"), d = $("#detail");
+    if (r.getBoundingClientRect().top <= d.getBoundingClientRect().top + 1) d.scrollTop = r.offsetTop - 8;
+  });
+  let html = "";
+  if (reiter === "ueberblick") {
+    html = [hat("_kurz") && `<div class="block"><h3>Kurz</h3><div class="md">${md(hat("_kurz"))}</div></div>`,
+      hat("Auf einen Blick") && `<div class="block naechster"><h3>${I.funke}Auf einen Blick</h3><div class="md">${md(hat("Auf einen Blick"))}</div></div>`,
+      hat("Für Nico") && `<div class="block naechster"><h3>${I.funke}Für dich</h3><div class="md">${md(hat("Für Nico"))}</div></div>`,
+      hat("Nicos Notiz") && `<div class="block"><h3>Deine Notiz</h3><div class="md">${md(hat("Nicos Notiz"))}</div></div>`].filter(Boolean).join("");
+  } else if (reiter === "hype") {
+    const zeilen = hype.split("\n").map(z => z.match(/^\s*[-*]\s+\*\*(.+?)\*\*:?\s*(.*)$/)).filter(Boolean);
+    html = zeilen.length ? `<div class="check">${zeilen.map(([, l, t]) => `<div class="l">${esc(l.replace(/:$/, ""))}</div><div class="md">${mdZeile(t)}</div>`).join("")}</div>`
+      : `<div class="md">${md(hype)}</div>`;
+  } else if (reiter === "details") {
+    html = details.map(([t, x], i) => `<div class="klapp ${i === 0 ? "offen" : ""}"><button>${esc(t)} ${I.pfeil}</button>
+      <div class="koerper"><div><div class="md">${md(x)}</div></div></div></div>`).join("");
+  } else if (reiter === "quellen") {
+    html = (links.length ? `<div class="links">${links.map(l => { let h = l, rest = ""; try { const u = new URL(l); h = u.hostname.replace(/^www\./, ""); rest = (u.pathname + u.search).replace(/\/$/, ""); } catch {}
+        return `<a href="${esc(l)}" target="_blank" rel="noopener" title="${esc(l)}">${I.extern}<span><b>${esc(h)}</b>${esc(rest)}</span></a>`; }).join("")}</div>` : "")
+      + (belege ? `<div class="block"><h3>Belege</h3><div class="md">${md(belege)}</div></div>` : "");
+  }
+  $("#reiter-inhalt").innerHTML = `<div class="reiter-inhalt">${html}</div>`;
+  $("#reiter-inhalt").querySelectorAll(".klapp > button").forEach(b => b.onclick = () => b.parentElement.classList.toggle("offen"));
+}
+function videoVerdrahten() {
+  const v = $("#detail video"); if (!v) return;
+  const box = v.parentElement, ton = $(".ton", box);
+  v.muted = ls.get("ton", "an") !== "an";
+  const tonZeigen = () => { ton.style.opacity = v.muted ? .55 : 1; $(".w", ton).style.display = v.muted ? "none" : ""; };
+  tonZeigen();
+  v.onclick = () => v.paused ? v.play() : v.pause();
+  v.onplay = () => box.classList.add("laeuft"); v.onpause = () => box.classList.remove("laeuft");
+  v.ontimeupdate = () => { if (v.duration) $(".balken i", box).style.width = 100 * v.currentTime / v.duration + "%"; };
+  $(".balken", box).onclick = e => { const r = e.currentTarget.getBoundingClientRect(); v.currentTime = v.duration * (e.clientX - r.left) / r.width; };
+  ton.onclick = e => { e.stopPropagation(); v.muted = !v.muted; ls.set("ton", v.muted ? "aus" : "an"); tonZeigen(); };
+}
+
+/* ---------- Chat ---------- */
+async function chatLaden(id) {
+  clearTimeout(pollTimer);
+  const d = await (await fetch(`/api/app/chat/${encodeURIComponent(id)}`)).json();
+  if (gewaehlt !== id) return;
+  const neuZeichnen = !CHAT || CHAT._id !== id || !$("#text");
+  CHAT = { ...d, _id: id };
+  if (neuZeichnen) chatZeichnen(); else { chatKopf(); verlaufZeichnen(FUNDE.find(x => x.id === id)); sendenKnopf(); }
+  if (d.laeuft && !(STROEME[id] && !STROEME[id].fertig)) pollTimer = setTimeout(() => chatLaden(id), 1500);  // läuft noch aus einem früheren Fenster
+}
+function chatKopf() {
+  const d = CHAT, n = d.nachrichten.length;
+  $("#c-unter").textContent = n ? `${n} Nachrichten · eigener Gesprächszweig` : d.basis ? "Kennt die komplette Auswertung" : "Liest zuerst die Notiz";
+  $("#c-neu").disabled = !n; $("#c-term").disabled = !(d.sitzung || d.basis);
+}
+function chatZeichnen() {
+  const f = FUNDE.find(x => x.id === gewaehlt);
+  if (!f?.projekt) chatModus = "rueckfrage";
+  $("#chat").innerHTML = `
+    <div class="chatkopf"><div class="wer"><span class="funke">${I.funke}</span><div style="min-width:0"><b>Claude</b><small id="c-unter"></small></div></div>
+      <button class="symbol" id="c-neu" title="Neues Gespräch">${I.neu}</button>
+      <button class="symbol" id="c-term" title="Im Terminal mit Claude Code weitermachen">${I.terminal}</button>
+      <button class="symbol" id="c-zu" title="Chat ausblenden">${I.zu}</button></div>
+    <div id="verlauf"></div>
+    <div class="eingabe">
+      ${f?.projekt ? `<div class="chat-modus" id="c-modus">
+        <button data-m="rueckfrage" class="${chatModus === "rueckfrage" ? "an" : ""}">Nachfragen</button>
+        <button data-m="umsetzen" class="${chatModus === "umsetzen" ? "an" : ""}">In ${esc(f.projekt)} umsetzen</button>
+      </div>` : ""}
+      <div class="feld">
+      <textarea id="text" rows="1" placeholder="${chatModus === "umsetzen" && f?.projekt ? `Was soll in ${esc(f.projekt)} umgesetzt werden?` : "Frag Claude zu diesem Reel …"}"></textarea>
+      <div class="feld-leiste"><button class="rund mikro" id="mikro" title="Sprechen">${I.mikro}</button>
+        <span class="hinweis">Enter senden · Shift+Enter neue Zeile</span>
+        <button class="rund senden" id="senden" title="Senden" disabled>${I.hoch}</button></div>
+    </div></div>`;
+  chatKopf();
+  verlaufZeichnen(f);
+  $("#c-modus")?.querySelectorAll("button").forEach(b => b.onclick = () => {
+    chatModus = b.dataset.m;
+    $("#c-modus").querySelectorAll("button").forEach(x => x.classList.toggle("an", x.dataset.m === chatModus));
+    const ta = $("#text");
+    if (ta) ta.placeholder = chatModus === "umsetzen" && f?.projekt ? `Was soll in ${f.projekt} umgesetzt werden?` : "Frag Claude zu diesem Reel …";
+  });
+  const ta = $("#text"), id = gewaehlt;
+  ta.value = ls.get("entwurf:" + id, "");
+  ta.oninput = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; ls.set("entwurf:" + id, ta.value); sendenKnopf(); };
+  ta.onkeydown = e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); senden(ta.value); }
+    else if (e.key === "Escape" && laeuftHier()) { e.preventDefault(); e.stopPropagation(); stoppen(); }
+  };
+  ta.oninput();
+  $("#senden").onclick = () => laeuftHier() ? stoppen() : senden(ta.value);
+  $("#mikro").onclick = aufnahme;
+  $("#c-zu").onclick = () => chatUmschalten(false);
+  $("#c-neu").onclick = async () => {
+    if (!confirm("Neues Gespräch beginnen? Der bisherige Verlauf verschwindet aus der App.")) return;
+    const r = await fetch(`/api/app/chat/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (!r.ok) return toast("Claude antwortet gerade noch");
+    const fd = FUNDE.find(x => x.id === id); if (fd) fd.chat = false;
+    delete STROEME[id]; CHAT = null; baumZeichnen(); chatLaden(id);
+  };
+  $("#c-term").onclick = async () => {
+    const r = await fetch(`/api/app/terminal/${encodeURIComponent(id)}`, { method: "POST" });
+    toast(r.ok ? "Terminal geöffnet – gleicher Gesprächszweig" : "Keine Claude-Sitzung zu diesem Reel");
+    if (r.ok) chatLaden(id);
+  };
+}
+const laeuftHier = () => { const s = STROEME[gewaehlt]; return !!((s && !s.fertig) || (CHAT && CHAT.laeuft)); };
+function verlaufZeichnen(f) {
+  const v = $("#verlauf"); if (!v) return;
+  const n = CHAT.nachrichten, s = STROEME[gewaehlt], live = s && !s.fertig;
+  if (!n.length && !live && !CHAT.laeuft) {
+    const vor = ["Wie setze ich das konkret um?", "Gibt es bessere oder günstigere Alternativen?", "Was davon ist wirklich belegt?"];
+    v.innerHTML = `<div class="start"><span class="funke">${I.funke}</span><b>Tiefer einsteigen</b>
+      <p>${CHAT.basis ? "Claude kennt die Auswertung und alles, was dabei recherchiert wurde." : "Claude liest zuerst die Notiz zu diesem Reel."}</p>
+      <div class="vorschlaege">${f?.frage ? `<button class="eigen" data-t="Geh nochmal ausführlich und konkret auf meine Frage aus der App ein.">Deine Frage aus der App vertiefen</button>` : ""}
+        ${f?.projekt ? `<button data-t="Wie genau könnte ich das in meinem Projekt ${esc(f.projekt)} einsetzen? Konkrete Schritte.">Wie nutze ich das für ${esc(f.projekt)}?</button>` : ""}
+        ${vor.map(t => `<button data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div></div>
+      ${s?.fehler ? `<div class="fehler">${esc(s.fehler)}</div>` : ""}`;
+    v.querySelectorAll(".vorschlaege button").forEach(b => b.onclick = () => senden(b.dataset.t));
+    return;
+  }
+  const MAX = 6, ab = zeigeAlle ? 0 : Math.max(0, n.length - MAX);
+  let html = ab ? `<button class="aeltere" id="aeltere">${ab} ältere Nachrichten anzeigen</button>` : "";
+  n.slice(ab).forEach((m, i) => html += nachrichtHtml(m, ab + i));
+  const roh = live ? s.roh : CHAT.laeuft ? CHAT.entwurf : null;
+  if (roh !== null) html += `<div class="nachricht claude" id="live"><div id="live-schritte">${schritteHtml(live ? s.schritte : CHAT.schritte, true)}</div>
+    <div class="md">${md(roh)}</div>
+    <div class="denkt"><span class="kreis"></span><span id="live-status">${esc(statusText(live ? s : { roh, werkzeug: CHAT.werkzeug }))}</span></div></div>`;
+  if (s?.fehler) html += `<div class="fehler">${esc(s.fehler)}</div>`;
+  v.innerHTML = html;
+  $("#aeltere")?.addEventListener("click", () => { zeigeAlle = true; verlaufZeichnen(f); v.scrollTop = 0; });
+  v.querySelectorAll("[data-kopie]").forEach(b => b.onclick = () => { navigator.clipboard.writeText(n[+b.dataset.kopie].text); toast("Kopiert"); });
+  if (!zeigeAlle) v.scrollTop = v.scrollHeight;
+}
+function nachrichtHtml(m, i) {
+  const uhr = m.zeit ? new Date(m.zeit).toLocaleString("de-DE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const aktionen = `<div class="aktionen"><button class="symbol" data-kopie="${i}" title="Kopieren">${I.kopie}</button><span>${esc(uhr)}</span></div>`;
+  const meta = m.meta?.branch ? `<div class="meta-pill">Branch ${esc(m.meta.branch)}${m.meta.dateien?.length ? ` · ${m.meta.dateien.length} Dateien` : ""}</div>` : "";
+  return m.rolle === "nico" ? `<div class="nachricht nico">${esc(m.text)}${aktionen}</div>`
+    : `<div class="nachricht claude">${meta}${schritteHtml(m.schritte, false)}<div class="md">${md(m.text)}</div>${aktionen}</div>`;
+}
+// Was Claude nebenbei getan hat (gesucht, gelesen, Notiz geändert): live offen, danach eingeklappt
+function schritteHtml(liste, live) {
+  if (!liste || !liste.length) return "";
+  const zeilen = `<ul>${liste.map(s => `<li class="${s.name === "Edit" || s.name === "Write" ? "aendert" : ""}">${esc(s.text)}</li>`).join("")}</ul>`;
+  if (live) return `<div class="schritte">${zeilen}</div>`;
+  const suchen = liste.filter(s => s.name === "WebSearch" || s.name === "WebFetch").length;
+  const titel = [suchen && `${suchen}× im Web recherchiert`, liste.length - suchen && `${liste.length - suchen}× Dateien`].filter(Boolean).join(" · ");
+  return `<details class="schritte"><summary>${esc(titel)}</summary>${zeilen}</details>`;
+}
+const statusText = s => WERKZEUG[s.werkzeug] || (s.roh ? "Schreibt …" : "Denkt nach …");
+function sendenKnopf() {
+  const s = $("#senden"); if (!s) return;
+  const stopp = laeuftHier();
+  s.disabled = !stopp && !$("#text").value.trim();
+  s.title = stopp ? "Stoppen" : "Senden"; s.innerHTML = stopp ? I.stopp : I.hoch;
+}
+function liveAktualisieren(id) {
+  if (gewaehlt !== id || !CHAT) return;
+  const s = STROEME[id], live = $("#live");
+  if (!live) return verlaufZeichnen(FUNDE.find(x => x.id === id));
+  const v = $("#verlauf"), unten = v.scrollHeight - v.scrollTop - v.clientHeight < 120;
+  $(".md", live).innerHTML = md(s.roh);
+  $("#live-schritte").innerHTML = schritteHtml(s.schritte, true);
+  $("#live-status").textContent = statusText(s);
+  if (unten) v.scrollTop = v.scrollHeight;
+}
+async function senden(text) {
+  text = String(text || "").trim(); const id = gewaehlt;
+  if (!text || laeuftHier()) return;
+  const f = FUNDE.find(x => x.id === id);
+  const modus = f?.projekt && chatModus === "umsetzen" ? "umsetzen" : "rueckfrage";
+  ls.set("entwurf:" + id, ""); $("#text").value = ""; $("#text").oninput();
+  CHAT.nachrichten.push({ rolle: "nico", text: modus === "umsetzen" ? `[Umsetzen in ${f.projekt}] ${text}` : text, zeit: new Date().toISOString() });
+  const s = STROEME[id] = { roh: "", werkzeug: modus === "umsetzen" ? "Umsetzen" : null, schritte: [], fehler: null, fertig: false, notiz: false };
+  verlaufZeichnen(f); sendenKnopf(); baumZeichnen();
+  try {
+    const r = await fetch(`/api/app/chat/${encodeURIComponent(id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, modus }) });
+    if (!r.ok) throw new Error(await r.text());
+    const leser = r.body.getReader(), dec = new TextDecoder(); let rest = "";
+    for (;;) {
+      const { value, done } = await leser.read(); if (done) break;
+      rest += dec.decode(value, { stream: true });
+      const zeilen = rest.split("\n"); rest = zeilen.pop();
+      for (const z of zeilen) {
+        if (!z.trim()) continue;
+        const e = JSON.parse(z);
+        if (e.typ === "text") { s.roh += e.text; s.werkzeug = null; }
+        else if (e.typ === "werkzeug") s.werkzeug = e.name;
+        else if (e.typ === "schritt") s.schritte.push(e);
+        else if (e.typ === "notiz") s.notiz = true;
+        else if (e.typ === "fehler") s.fehler = e.text;
+        liveAktualisieren(id);
+      }
+    }
+  } catch (err) { s.fehler = "Verbindung unterbrochen: " + String(err.message).slice(0, 200); }
+  s.fertig = true;
+  if (f) f.chat = true;
+  baumZeichnen();
+  if (gewaehlt === id) await chatLaden(id);
+  if (s.notiz) { await laden(false); toast("Claude hat die Notiz aktualisiert"); }   // Detailansicht zeigt den neuen Stand
+  if (!s.fehler) delete STROEME[id];
+}
+async function stoppen() { await fetch(`/api/app/chat/${encodeURIComponent(gewaehlt)}/stopp`, { method: "POST" }); }
+
+/* ---------- Chat-Breite ziehen, ein- und ausblenden ---------- */
+const app = $("#app");
+function breite(px) {
+  px = Math.round(Math.min(Math.max(px, 320), Math.max(360, innerWidth - 288 - 440)));
+  app.style.setProperty("--chat-w", px + "px"); return px;
+}
+breite(+ls.get("chatBreite", 420));
+$("#griff").addEventListener("pointerdown", e => {
+  e.preventDefault(); const g = e.currentTarget; g.setPointerCapture(e.pointerId);
+  g.classList.add("zieht"); document.body.classList.add("zieht");
+  const zieh = ev => breite(innerWidth - ev.clientX);
+  g.addEventListener("pointermove", zieh);
+  g.addEventListener("pointerup", ev => {
+    g.removeEventListener("pointermove", zieh); g.classList.remove("zieht"); document.body.classList.remove("zieht");
+    ls.set("chatBreite", breite(innerWidth - ev.clientX));
+  }, { once: true });
+});
+$("#griff").ondblclick = () => ls.set("chatBreite", breite(420));
+addEventListener("resize", () => breite(+ls.get("chatBreite", 420)));
+function chatUmschalten(auf) { app.classList.toggle("chat-zu", !auf); ls.set("chatAuf", auf ? "1" : "0"); if (auf) setTimeout(() => $("#text")?.focus(), 50); }
+$("#chat-auf").onclick = () => chatUmschalten(true);
+if (ls.get("chatAuf", "1") === "0") app.classList.add("chat-zu");
+
+/* ---------- Sprachnotiz (lokales Whisper) ---------- */
+let rec = null, stuecke = [];
+async function aufnahme() {
+  if (rec) { rec.stop(); return; }
+  let strom;
+  try { strom = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { toast("Kein Mikrofonzugriff"); return; }
+  stuecke = []; rec = new MediaRecorder(strom);
+  rec.ondataavailable = e => e.data.size && stuecke.push(e.data);
+  rec.onstop = async () => {
+    rec = null; strom.getTracks().forEach(t => t.stop()); $("#mikro")?.classList.remove("an");
+    const ta = $("#text"); if (!ta) return; ta.placeholder = "Transkribiere …";
+    try {
+      const r = await fetch("/api/transcribe", { method: "POST", body: new Blob(stuecke, { type: stuecke[0]?.type || "audio/webm" }) });
+      if (!r.ok) throw new Error(await r.text());
+      const { text } = await r.json();
+      if (text) { ta.value = (ta.value.trim() ? ta.value.trim() + " " : "") + text; ta.oninput(); ta.focus(); }
+    } catch (e) { toast("Transkription fehlgeschlagen"); } finally { ta.placeholder = "Frag Claude zu diesem Reel …"; }
+  };
+  rec.start(); $("#mikro").classList.add("an");
+}
+
+/* ---------- Tastatur, Aktualisieren ---------- */
+document.addEventListener("keydown", e => {
+  const tippt = ["TEXTAREA", "INPUT"].includes(e.target.tagName);
+  if (e.key === "Escape" && tippt) { e.target.blur(); return; }
+  if (tippt || e.ctrlKey || e.metaKey || e.altKey) return;
+  const selektor = ordnung === "ordner" ? ".gruppe.offen .zeile" : "#baum .zeile";
+  const liste = [...document.querySelectorAll(selektor)].map(z => z.dataset.id);
+  const i = liste.indexOf(gewaehlt);
+  if (["ArrowDown", "j"].includes(e.key) && i < liste.length - 1) { e.preventDefault(); waehlen(liste[i + 1]); }
+  else if (["ArrowUp", "k"].includes(e.key) && i > 0) { e.preventDefault(); waehlen(liste[i - 1]); }
+  else if (e.key === "/") { e.preventDefault(); $("#suche").focus(); }
+  else if (e.key === "c") { e.preventDefault(); chatUmschalten(true); }
+  else if (e.key === " ") { const v = $("#detail video"); if (v) { e.preventDefault(); v.paused ? v.play() : v.pause(); } }
+});
+$("#suche").oninput = baumZeichnen;
+addEventListener("focus", () => laden(false).catch(() => {}));      // neue Reels aus der Inbox sofort sehen
+addEventListener("hashchange", () => { const id = decodeURIComponent(location.hash.slice(1)); if (id !== gewaehlt) waehlen(id); });
+setInterval(() => fetch("/api/app/ping").catch(() => {}), 60000);   // hält den Server wach, solange das Fenster offen ist
+addEventListener("pagehide", () => navigator.sendBeacon("/api/app/zu"));   // Fenster zu: Server beendet sich kurz danach
+laden();
+</script>
+</body>
+</html>
