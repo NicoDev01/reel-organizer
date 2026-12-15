@@ -18,6 +18,17 @@ Interessante Tech-, Design- und Dev-Reels landen meistens im „Gespeichert“-F
 
 ---
 
+## Warum diese Architektur?
+
+Auf den ersten Blick wirkt der Weg über **Handy-App → Supabase → lokalen PC-Dienst** aufwendig — warum schickt man den Instagram-Link nicht einfach direkt an eine KI? Hinter diesem Aufbau stecken vier konkrete technische Hürden:
+
+- **Kein direkter KI-Zugriff auf Reels (Walled Garden):** Plattformen wie Instagram bieten keine offene Schnittstelle zum Auslesen fremder Reels und blockieren Cloud-Crawler. Ein Sprachmodell kann aus einem geteilten Link weder Ton noch eingeblendeten Text/Code auslesen — erst der lokale Download (`yt-dlp`), Frame-Deduplizierung + OCR (`RapidOCR`) und Transkription (`faster-whisper`) machen den Inhalt überhaupt analysierbar.
+- **Handy unterwegs, Projekte lokal am PC:** Beim Teilen ist der Rechner oft aus, die eigenen Code-Projekte liegen aber lokal. **Supabase** funktioniert deshalb als leichtgewichtige, asynchrone Brücke: Das Handy speichert offline-first in Room, lädt im Hintergrund hoch und der PC verarbeitet alles automatisch, sobald er eingeschaltet wird.
+- **Lokal & kostenlos statt teurer Cloud-Medienverarbeitung:** Video-Decodierung, OCR und Spracherkennung laufen lokal auf der eigenen Hardware (GPU mit automatischem CPU-Fallback). An `Claude Code` gehen nur der verdichtete Text — und nur bei echtem Bedarf einzelne Bilder.
+- **Kontrollierte Umsetzung am echten Code:** Prüfungen gegen eigene Projekte laufen strikt schreibgeschützt; aktive Code-Änderungen passieren isoliert in einem temporären `git worktree` ohne Shell-Zugriff, sodass der eigene Arbeitsstand jederzeit sauber bleibt.
+
+---
+
 ## Architektur
 
 ```mermaid
